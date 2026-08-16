@@ -1,297 +1,65 @@
 #!/usr/bin/env python3
-"""Generate a custom-designed AIWriteX product briefing deck."""
+"""AIWriteX briefing — white + navy geometric academic template."""
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
+from lxml import etree
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
-from lxml import etree
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "assets"
-OUTPUT = ROOT / "output"
+PHOTOS = ASSETS / "photos"
+PREP = ASSETS / "prepared"
 PPTX_PATH = ROOT / "AIWriteX-Nen-Tang-Sang-Tao.pptx"
+ROOT_COPY = ROOT.parent / "AIWriteX-Nen-Tang-Sang-Tao.pptx"
 
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
+TOTAL = 15
 
-FONT = "Inter"
+# One typeface family for a designed template.
+FONT = "Montserrat"
 
-# Editorial dusk palette — warm paper + ink, not startup-blue.
-INK = RGBColor(0x12, 0x15, 0x1C)
-INK_2 = RGBColor(0x1C, 0x21, 0x2B)
-PAPER = RGBColor(0xF3, 0xED, 0xE3)
-IVORY = RGBColor(0xFA, 0xF6, 0xF0)
-EMBER = RGBColor(0xD9, 0x4B, 0x3D)
-BRASS = RGBColor(0xC9, 0xA2, 0x27)
-FOREST = RGBColor(0x2F, 0x6B, 0x5A)
-INK_TEXT = RGBColor(0x1B, 0x1E, 0x24)
-WARM = RGBColor(0x6E, 0x67, 0x5C)
-MUTED = RGBColor(0x8A, 0x82, 0x76)
-LINE = RGBColor(0xE4, 0xD9, 0xC8)
-WHITE = RGBColor(0xFF, 0xFC, 0xF7)
-def glow(size: int, color: tuple[int, int, int], power: float = 2.4) -> Image.Image:
-    yy, xx = np.mgrid[0:size, 0:size]
-    cx = cy = (size - 1) / 2
-    d = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) / (size / 2)
-    alpha = np.clip(1.0 - d, 0, 1) ** power
-    img = np.zeros((size, size, 4), dtype=np.uint8)
-    img[..., 0] = color[0]
-    img[..., 1] = color[1]
-    img[..., 2] = color[2]
-    img[..., 3] = (alpha * 255).astype(np.uint8)
-    return Image.fromarray(img, "RGBA")
+# White + navy academic system. No warm dusk, no glow.
+NAVY = RGBColor(0x0B, 0x1F, 0x3A)
+NAVY_MID = RGBColor(0x14, 0x32, 0x58)
+BLUE = RGBColor(0x1E, 0x4E, 0x8C)
+ICE = RGBColor(0xE6, 0xED, 0xF5)
+MIST = RGBColor(0xF5, 0xF7, 0xFA)
+WHITE = RGBColor(0xFF, 0xFF, 0xFF)
+RULE = RGBColor(0xD2, 0xDB, 0xE6)
+BODY = RGBColor(0x3A, 0x47, 0x59)
+MUTED = RGBColor(0x6A, 0x78, 0x8B)
+HAIR = RGBColor(0xB7, 0xC3, 0xD1)
+
+MX = 0.62
+FOOT_Y = 7.10
 
 
-def grain(w: int, h: int, amount: int = 18) -> Image.Image:
-    noise = np.random.default_rng(7).integers(0, amount, (h, w), dtype=np.uint8)
-    layer = np.zeros((h, w, 4), dtype=np.uint8)
-    layer[..., 0:3] = 255
-    layer[..., 3] = noise
-    return Image.fromarray(layer, "RGBA")
-
-
-def paper_bg() -> Image.Image:
-    w, h = 1920, 1080
-    img = Image.new("RGB", (w, h), (243, 237, 227))
-    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ov = ImageDraw.Draw(overlay)
-    # Warm wash, top-left
-    g = glow(1100, (201, 162, 39), 2.8)
-    overlay.alpha_composite(g, (-420, -520))
-    g2 = glow(900, (47, 107, 90), 3.0)
-    g2.putalpha(Image.fromarray((np.array(g2.split()[-1]) * 0.35).astype(np.uint8)))
-    overlay.alpha_composite(g2, (1300, 620))
-    # Soft corner arc
-    arc = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ad = ImageDraw.Draw(arc)
-    ad.arc((-380, -280, 720, 820), 10, 200, fill=(217, 75, 61, 28), width=18)
-    ad.arc((1280, 620, 2280, 1620), 200, 40, fill=(201, 162, 39, 36), width=14)
-    overlay = Image.alpha_composite(overlay, arc)
-    overlay = Image.alpha_composite(overlay, grain(w, h, 14))
-    return Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
-
-
-def ink_bg(kind: str = "cover") -> Image.Image:
-    w, h = 1920, 1080
-    img = Image.new("RGB", (w, h), (18, 21, 28))
-    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    if kind == "cover":
-        overlay.alpha_composite(glow(1400, (217, 75, 61), 2.6), (980, -520))
-        overlay.alpha_composite(glow(1000, (201, 162, 39), 2.8), (-380, 520))
-        overlay.alpha_composite(glow(700, (47, 107, 90), 2.5), (200, -180))
-    elif kind == "section":
-        overlay.alpha_composite(glow(1200, (47, 107, 90), 2.7), (-200, -200))
-        overlay.alpha_composite(glow(900, (217, 75, 61), 2.9), (1200, 400))
-    else:
-        overlay.alpha_composite(glow(1000, (201, 162, 39), 3.0), (1100, -400))
-        overlay.alpha_composite(glow(800, (217, 75, 61), 2.8), (-250, 500))
-    # Fine orbital rings
-    rings = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    rd = ImageDraw.Draw(rings)
-    cx, cy = (1480, 220) if kind == "cover" else (1600, 180)
-    for i, r in enumerate((220, 340, 470, 620)):
-        alpha = 38 - i * 6
-        rd.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(250, 246, 240, alpha), width=2)
-    overlay = Image.alpha_composite(overlay, rings)
-    overlay = Image.alpha_composite(overlay, grain(w, h, 22))
-    return Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
-
-
-def draw_icon(name: str, fg: tuple[int, int, int], bg: tuple[int, int, int]) -> Image.Image:
-    size = 256
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle((8, 8, 248, 248), radius=56, fill=bg)
-    c = fg
-    w = 10
-    if name == "radar":
-        d.ellipse((70, 70, 186, 186), outline=c, width=w)
-        d.ellipse((98, 98, 158, 158), outline=c, width=w)
-        d.ellipse((120, 120, 136, 136), fill=c)
-        d.line((128, 128, 196, 64), fill=c, width=w)
-        d.ellipse((188, 56, 212, 80), fill=c)
-    elif name == "pen":
-        d.polygon([(86, 176), (168, 62), (196, 86), (114, 200), (80, 208)], fill=c)
-        d.line((168, 62, 196, 86), fill=(bg[0], bg[1], bg[2], 255), width=4)
-        d.polygon([(80, 208), (86, 176), (108, 192)], fill=c)
-    elif name == "layout":
-        d.rounded_rectangle((64, 70, 192, 186), radius=16, outline=c, width=w)
-        d.line((64, 108, 192, 108), fill=c, width=w)
-        d.rectangle((80, 126, 124, 168), fill=c)
-        d.rectangle((140, 126, 176, 146), fill=c)
-        d.rectangle((140, 156, 176, 168), fill=c)
-    elif name == "image":
-        d.rounded_rectangle((64, 72, 192, 184), radius=18, outline=c, width=w)
-        d.ellipse((86, 94, 118, 126), outline=c, width=w)
-        d.polygon([(72, 172), (118, 128), (146, 152), (168, 130), (184, 172)], fill=c)
-    elif name == "book":
-        d.arc((70, 68, 128, 196), 270, 90, fill=c, width=w)
-        d.arc((128, 68, 186, 196), 90, 270, fill=c, width=w)
-        d.line((128, 74, 128, 190), fill=c, width=8)
-        d.line((86, 88, 118, 88), fill=c, width=8)
-        d.line((138, 88, 170, 88), fill=c, width=8)
-    elif name == "phone":
-        d.rounded_rectangle((92, 56, 164, 200), radius=22, outline=c, width=w)
-        d.line((112, 72, 144, 72), fill=c, width=8)
-        d.ellipse((118, 172, 138, 192), outline=c, width=7)
-    elif name == "shield":
-        d.polygon([(128, 58), (196, 88), (188, 150), (128, 198), (68, 150), (60, 88)], outline=c, width=w)
-        d.line((104, 128, 122, 148), fill=c, width=w)
-        d.line((122, 148, 160, 104), fill=c, width=w)
-    elif name == "library":
-        d.rectangle((70, 80, 96, 186), fill=c)
-        d.rectangle((110, 68, 146, 186), fill=c)
-        d.rectangle((160, 88, 186, 186), fill=c)
-        d.rectangle((60, 186, 196, 202), fill=c)
-    elif name == "nodes":
-        pts = [(80, 86), (176, 78), (128, 140), (86, 186), (178, 180)]
-        for a, b in ((0, 2), (1, 2), (2, 3), (2, 4), (0, 3), (1, 4)):
-            d.line((pts[a][0], pts[a][1], pts[b][0], pts[b][1]), fill=c, width=8)
-        for x, y in pts:
-            d.ellipse((x - 14, y - 14, x + 14, y + 14), fill=c)
-    elif name == "clock":
-        d.ellipse((64, 64, 192, 192), outline=c, width=w)
-        d.line((128, 128, 128, 88), fill=c, width=w)
-        d.line((128, 128, 164, 140), fill=c, width=w)
-    elif name == "spark":
-        d.polygon([(128, 52), (142, 110), (200, 128), (142, 146), (128, 204), (114, 146), (56, 128), (114, 110)], fill=c)
-    else:
-        d.ellipse((88, 88, 168, 168), outline=c, width=w)
-    return img
-
-
-def constellation() -> Image.Image:
-    w, h = 980, 980
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    rng = np.random.default_rng(21)
-    pts = []
-    for _ in range(18):
-        ang = float(rng.uniform(0, math.tau))
-        rad = float(rng.uniform(80, 420))
-        pts.append((490 + math.cos(ang) * rad, 490 + math.sin(ang) * rad))
-    # Prefer a readable graph: connect nearest neighbors
-    for i, p in enumerate(pts):
-        dists = sorted(((math.hypot(p[0] - q[0], p[1] - q[1]), j) for j, q in enumerate(pts) if j != i))
-        for _, j in dists[:2]:
-            q = pts[j]
-            d.line((p[0], p[1], q[0], q[1]), fill=(250, 246, 240, 48), width=2)
-    for i, (x, y) in enumerate(pts):
-        r = 5 if i % 4 else 8
-        col = (217, 75, 61, 220) if i % 5 == 0 else (201, 162, 39, 200) if i % 3 == 0 else (250, 246, 240, 180)
-        d.ellipse((x - r, y - r, x + r, y + r), fill=col)
-    # Central mark
-    d.ellipse((466, 466, 514, 514), outline=(250, 246, 240, 160), width=3)
-    d.ellipse((480, 480, 500, 500), fill=(217, 75, 61, 255))
-    return img
-
-
-def radar_art() -> Image.Image:
-    w, h = 900, 900
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    cx = cy = 450
-    for i, r in enumerate((90, 170, 260, 350, 420)):
-        d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(27, 30, 36, 28 + i * 6), width=2)
-    d.line((450, 40, 450, 860), fill=(27, 30, 36, 28), width=2)
-    d.line((40, 450, 860, 450), fill=(27, 30, 36, 28), width=2)
-    # Sweep wedge
-    wedge = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    wd = ImageDraw.Draw(wedge)
-    wd.pieslice((80, 80, 820, 820), 312, 348, fill=(217, 75, 61, 38))
-    img = Image.alpha_composite(img, wedge)
-    d = ImageDraw.Draw(img)
-    blips = [(610, 280, 10, (217, 75, 61)), (520, 200, 7, (201, 162, 39)), (700, 430, 8, (47, 107, 90)), (400, 300, 6, (217, 75, 61))]
-    for x, y, r, c in blips:
-        d.ellipse((x - r, y - r, x + r, y + r), fill=c + (230,))
-        d.ellipse((x - r * 3, y - r * 3, x + r * 3, y + r * 3), outline=c + (70,), width=2)
-    return img
-
-
-def build_assets() -> dict[str, Path]:
-    ASSETS.mkdir(parents=True, exist_ok=True)
-    paths: dict[str, Path] = {}
-
-    paper_bg().save(ASSETS / "bg_paper.jpg", quality=94)
-    paths["bg_paper"] = ASSETS / "bg_paper.jpg"
-    ink_bg("cover").save(ASSETS / "bg_ink_cover.jpg", quality=94)
-    paths["bg_ink_cover"] = ASSETS / "bg_ink_cover.jpg"
-    ink_bg("section").save(ASSETS / "bg_ink_section.jpg", quality=94)
-    paths["bg_ink_section"] = ASSETS / "bg_ink_section.jpg"
-    ink_bg("plain").save(ASSETS / "bg_ink.jpg", quality=94)
-    paths["bg_ink"] = ASSETS / "bg_ink.jpg"
-
-    constellation().save(ASSETS / "constellation.png")
-    paths["constellation"] = ASSETS / "constellation.png"
-    radar_art().save(ASSETS / "radar_art.png")
-    paths["radar_art"] = ASSETS / "radar_art.png"
-
-    icon_specs = {
-        "radar": ((217, 75, 61), (255, 236, 232)),
-        "pen": ((47, 107, 90), (226, 238, 233)),
-        "layout": ((201, 162, 39), (247, 238, 210)),
-        "image": ((217, 75, 61), (255, 236, 232)),
-        "book": ((47, 107, 90), (226, 238, 233)),
-        "phone": ((28, 33, 43), (232, 230, 224)),
-        "shield": ((201, 162, 39), (247, 238, 210)),
-        "library": ((47, 107, 90), (226, 238, 233)),
-        "nodes": ((217, 75, 61), (255, 236, 232)),
-        "clock": ((28, 33, 43), (232, 230, 224)),
-        "spark": ((201, 162, 39), (247, 238, 210)),
-    }
-    for name, (fg, bg) in icon_specs.items():
-        p = ASSETS / f"icon_{name}.png"
-        draw_icon(name, fg, bg).save(p)
-        paths[f"icon_{name}"] = p
-
-    # Soft card shadow tile
-    sh = Image.new("RGBA", (800, 500), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(sh)
-    sd.rounded_rectangle((20, 24, 780, 476), radius=36, fill=(40, 34, 28, 38))
-    sh = sh.filter(ImageFilter.GaussianBlur(10))
-    sh.save(ASSETS / "card_shadow.png")
-    paths["card_shadow"] = ASSETS / "card_shadow.png"
-    return paths
-
-
-def set_run_font(run, name: str, size: float, color: RGBColor, bold: bool = False) -> None:
-    run.font.name = name
+def set_run_font(run, size: float, color: RGBColor, bold: bool = False) -> None:
+    run.font.name = FONT
     run.font.size = Pt(size)
     run.font.bold = bold
-    run.font.color.rgb = color
     run.font.italic = False
+    run.font.color.rgb = color
     rPr = run._r.get_or_add_rPr()
     for tag in ("a:latin", "a:ea", "a:cs"):
         el = rPr.find(qn(tag))
         if el is None:
             el = etree.SubElement(rPr, qn(tag))
-        el.set("typeface", name)
+        el.set("typeface", FONT)
 
 
-def add_text(
-    slide,
-    x,
-    y,
-    w,
-    h,
-    text: str,
-    size: float,
-    color: RGBColor,
-    bold: bool = False,
-    align=PP_ALIGN.LEFT,
-    anchor=MSO_ANCHOR.TOP,
-    font: str = FONT,
-) -> None:
+def add_text(slide, x, y, w, h, text, size, color, bold=False, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP):
     box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     tf = box.text_frame
     tf.word_wrap = True
@@ -303,10 +71,10 @@ def add_text(
     p.space_after = Pt(0)
     run = p.add_run()
     run.text = text
-    set_run_font(run, font, size, color, bold)
+    set_run_font(run, size, color, bold)
 
 
-def add_runs(slide, x, y, w, h, paragraphs: list[dict], anchor=MSO_ANCHOR.TOP) -> None:
+def add_runs(slide, x, y, w, h, paragraphs, anchor=MSO_ANCHOR.TOP):
     box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     tf = box.text_frame
     tf.word_wrap = True
@@ -317,13 +85,13 @@ def add_runs(slide, x, y, w, h, paragraphs: list[dict], anchor=MSO_ANCHOR.TOP) -
         p.alignment = spec.get("align", PP_ALIGN.LEFT)
         p.space_before = Pt(spec.get("before", 0))
         p.space_after = Pt(spec.get("after", 0))
-        p.line_spacing = spec.get("line", 1.15)
+        p.line_spacing = spec.get("line", 1.12)
         run = p.add_run()
         run.text = spec["text"]
-        set_run_font(run, spec.get("font", FONT), spec["size"], spec["color"], spec.get("bold", False))
+        set_run_font(run, spec["size"], spec["color"], spec.get("bold", False))
 
 
-def add_mixed(slide, x, y, w, h, runs: list[dict], align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP) -> None:
+def add_mixed(slide, x, y, w, h, runs, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP):
     box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     tf = box.text_frame
     tf.word_wrap = True
@@ -331,34 +99,21 @@ def add_mixed(slide, x, y, w, h, runs: list[dict], align=PP_ALIGN.LEFT, anchor=M
     tf.anchor = anchor
     p = tf.paragraphs[0]
     p.alignment = align
-    p.space_before = Pt(0)
-    p.space_after = Pt(0)
     for spec in runs:
         run = p.add_run()
         run.text = spec["text"]
-        set_run_font(run, spec.get("font", FONT), spec["size"], spec["color"], spec.get("bold", False))
+        set_run_font(run, spec["size"], spec["color"], spec.get("bold", False))
 
 
-def rect(slide, x, y, w, h, fill: RGBColor, line: RGBColor | None = None) -> None:
+def rect(slide, x, y, w, h, fill):
     s = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(x), Inches(y), Inches(w), Inches(h))
-    s.fill.solid()
-    s.fill.fore_color.rgb = fill
-    if line is None:
-        s.line.fill.background()
-    else:
-        s.line.color.rgb = line
-    s.shadow.inherit = False
-
-
-def oval(slide, x, y, w, h, fill: RGBColor) -> None:
-    s = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y), Inches(w), Inches(h))
     s.fill.solid()
     s.fill.fore_color.rgb = fill
     s.line.fill.background()
     s.shadow.inherit = False
 
 
-def rrect(slide, x, y, w, h, fill: RGBColor, adj: float = 0.12) -> None:
+def rrect(slide, x, y, w, h, fill, adj=0.08):
     s = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(x), Inches(y), Inches(w), Inches(h))
     s.adjustments[0] = adj
     s.fill.solid()
@@ -367,245 +122,519 @@ def rrect(slide, x, y, w, h, fill: RGBColor, adj: float = 0.12) -> None:
     s.shadow.inherit = False
 
 
-def picture(slide, key: str, x, y, w, h, paths: dict[str, Path]) -> None:
-    slide.shapes.add_picture(str(paths[key]), Inches(x), Inches(y), Inches(w), Inches(h))
+def oval(slide, x, y, w, h, fill):
+    s = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y), Inches(w), Inches(h))
+    s.fill.solid()
+    s.fill.fore_color.rgb = fill
+    s.line.fill.background()
+    s.shadow.inherit = False
 
 
-def bg(slide, key: str, paths: dict[str, Path]) -> None:
-    slide.shapes.add_picture(str(paths[key]), Emu(0), Emu(0), SLIDE_W, SLIDE_H)
+def pic(slide, path: Path, x, y, w, h):
+    slide.shapes.add_picture(str(path), Inches(x), Inches(y), Inches(w), Inches(h))
 
 
-def footer(slide, page: int, total: int, label: str, dark: bool = False) -> None:
-    ink = IVORY if dark else INK_TEXT
-    mute = RGBColor(0xB8, 0xB0, 0xA4) if dark else WARM
-    y = 7.12
-    rect(slide, 0.70, y - 0.08, 11.93, 0.01, RGBColor(0x3A, 0x36, 0x30) if dark else LINE)
-    add_text(slide, 0.70, y, 3.2, 0.28, "AIWriteX", 11, mute, True)
-    add_text(slide, 4.2, y, 4.8, 0.28, label, 11, mute, False, PP_ALIGN.CENTER)
-    add_text(slide, 10.4, y, 2.2, 0.28, f"{page:02d}  /  {total:02d}", 11, ink, True, PP_ALIGN.RIGHT)
-
-
-def kicker(slide, x, y, text: str, color: RGBColor = EMBER) -> None:
-    oval(slide, x, y + 0.07, 0.11, 0.11, color)
-    add_text(slide, x + 0.20, y, 6.5, 0.28, text.upper(), 12, color, True)
-
-
-def blank(prs: Presentation):
+def blank(prs):
     return prs.slides.add_slide(prs.slide_layouts[6])
 
 
-def slide_cover(prs, paths, total):
+def fade(slide):
+    sld = slide._element
+    for child in list(sld):
+        if child.tag == qn("p:transition"):
+            sld.remove(child)
+    tr = etree.SubElement(sld, qn("p:transition"))
+    tr.set("spd", "med")
+    etree.SubElement(tr, qn("p:fade"))
+
+
+def canvas(slide, navy_top=True):
+    rect(slide, 0, 0, 13.333, 7.5, MIST)
+    if navy_top:
+        rect(slide, 0, 0, 13.333, 0.07, NAVY)
+
+
+def footer(slide, page: int, label: str):
+    rect(slide, MX, FOOT_Y - 0.08, 12.09, 0.012, RULE)
+    add_text(slide, MX, FOOT_Y, 3.4, 0.26, "AIWriteX", 10, NAVY, True)
+    add_text(slide, 4.4, FOOT_Y, 4.5, 0.26, label.upper(), 10, MUTED, False, PP_ALIGN.CENTER)
+    add_text(slide, 10.2, FOOT_Y, 2.5, 0.26, f"{page:02d}  /  {TOTAL:02d}", 10, NAVY, True, PP_ALIGN.RIGHT)
+
+
+def kicker(slide, text: str, x=MX, y=0.28):
+    rect(slide, x, y + 0.07, 0.22, 0.07, BLUE)
+    add_text(slide, x + 0.32, y, 8.0, 0.24, text.upper(), 11, BLUE, True)
+
+
+def title(slide, text: str, y=0.52, w=12.0, size=26):
+    add_text(slide, MX, y, w, 0.70, text, size, NAVY, True)
+
+
+# ---------------------------------------------------------------------------
+# Photo + icon preparation
+# ---------------------------------------------------------------------------
+
+def crop_cover(im: Image.Image, size: tuple[int, int]) -> Image.Image:
+    tw, th = size
+    im = ImageOps.exif_transpose(im).convert("RGB")
+    sw, sh = im.size
+    target = tw / th
+    if sw / sh > target:
+        nw = int(sh * target)
+        left = (sw - nw) // 2
+        im = im.crop((left, 0, left + nw, sh))
+    else:
+        nh = int(sw / target)
+        top = (sh - nh) // 2
+        im = im.crop((0, top, sw, top + nh))
+    return im.resize(size, Image.Resampling.LANCZOS)
+
+
+def grade(im: Image.Image) -> Image.Image:
+    """Cool, slightly desaturated grade so photos sit in the navy system."""
+    im = ImageEnhance.Color(im).enhance(0.78)
+    im = ImageEnhance.Contrast(im).enhance(1.06)
+    arr = np.asarray(im).astype(np.float32)
+    arr[..., 0] *= 0.92
+    arr[..., 2] = np.clip(arr[..., 2] * 1.06, 0, 255)
+    return Image.fromarray(arr.astype(np.uint8), "RGB")
+
+
+def rounded(im: Image.Image, radius: int) -> Image.Image:
+    mask = Image.new("L", im.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, im.size[0] - 1, im.size[1] - 1), radius, fill=255)
+    out = im.convert("RGBA")
+    out.putalpha(mask)
+    return out
+
+
+def save_photo(name: str, src: str, size: tuple[int, int], radius: int = 28) -> Path:
+    PREP.mkdir(parents=True, exist_ok=True)
+    im = grade(crop_cover(Image.open(PHOTOS / src), size))
+    out = PREP / f"{name}.png"
+    rounded(im, radius).save(out)
+    return out
+
+
+def save_photo_diag(name: str, src: str, size: tuple[int, int]) -> Path:
+    """Photo with a sharp geometric left edge — template, not a glow."""
+    PREP.mkdir(parents=True, exist_ok=True)
+    im = grade(crop_cover(Image.open(PHOTOS / src), size)).convert("RGBA")
+    w, h = size
+    mask = Image.new("L", size, 0)
+    ImageDraw.Draw(mask).polygon([(int(w * 0.10), 0), (w, 0), (w, h), (0, h)], fill=255)
+    im.putalpha(mask)
+    # Navy geometric sliver along the cut
+    overlay = Image.new("RGBA", size, (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    od.polygon(
+        [(int(w * 0.10), 0), (int(w * 0.16), 0), (int(w * 0.06), h), (0, h)],
+        fill=(11, 31, 58, 255),
+    )
+    im = Image.alpha_composite(im, overlay)
+    out = PREP / f"{name}.png"
+    im.save(out)
+    return out
+
+
+def save_photo_navy_wash(name: str, src: str, size: tuple[int, int], radius: int = 0) -> Path:
+    im = grade(crop_cover(Image.open(PHOTOS / src), size)).convert("RGBA")
+    wash = Image.new("RGBA", size, (11, 31, 58, 88))
+    im = Image.alpha_composite(im, wash)
+    if radius:
+        im = rounded(im.convert("RGB"), radius)
+        # re-apply wash after rounding by using alpha from rounded
+    out = PREP / f"{name}.png"
+    im.save(out)
+    return out
+
+
+def line_icon(kind: str) -> Path:
+    PREP.mkdir(parents=True, exist_ok=True)
+    size = 256
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((6, 6, 250, 250), 44, fill=(230, 237, 245, 255))
+    c = (11, 31, 58, 255)
+    s = 8
+    if kind == "radar":
+        d.ellipse((70, 70, 186, 186), outline=c, width=s)
+        d.ellipse((96, 96, 160, 160), outline=c, width=s)
+        d.ellipse((120, 120, 136, 136), fill=c)
+        d.line((128, 128, 198, 62), fill=c, width=s)
+    elif kind == "pen":
+        d.line((88, 176, 168, 78), fill=c, width=s)
+        d.polygon([(168, 78), (186, 96), (176, 106), (158, 88)], fill=c)
+        d.polygon([(80, 198), (88, 176), (102, 186)], fill=c)
+    elif kind == "layout":
+        d.rounded_rectangle((72, 70, 184, 186), 14, outline=c, width=s)
+        d.line((72, 108, 184, 108), fill=c, width=s)
+        d.rectangle((86, 124, 128, 168), outline=c, width=s)
+        d.line((146, 128, 170, 128), fill=c, width=s)
+        d.line((146, 150, 170, 150), fill=c, width=s)
+    elif kind == "image":
+        d.rounded_rectangle((70, 74, 186, 182), 16, outline=c, width=s)
+        d.ellipse((88, 94, 118, 124), outline=c, width=s)
+        d.line((78, 168, 118, 128), fill=c, width=s)
+        d.line((118, 128, 148, 154), fill=c, width=s)
+        d.line((148, 154, 178, 132), fill=c, width=s)
+    elif kind == "book":
+        d.line((128, 72, 128, 188), fill=c, width=s)
+        d.arc((68, 70, 128, 190), 270, 90, fill=c, width=s)
+        d.arc((128, 70, 188, 190), 90, 270, fill=c, width=s)
+    elif kind == "phone":
+        d.rounded_rectangle((96, 58, 160, 198), 22, outline=c, width=s)
+        d.line((114, 74, 142, 74), fill=c, width=6)
+        d.ellipse((118, 170, 138, 190), outline=c, width=6)
+    elif kind == "shield":
+        d.polygon([(128, 58), (194, 86), (186, 148), (128, 198), (70, 148), (62, 86)], outline=c, width=s)
+        d.line((104, 130, 122, 150), fill=c, width=s)
+        d.line((122, 150, 158, 108), fill=c, width=s)
+    elif kind == "library":
+        d.rectangle((72, 86, 96, 186), outline=c, width=s)
+        d.rectangle((110, 70, 146, 186), outline=c, width=s)
+        d.rectangle((160, 94, 184, 186), outline=c, width=s)
+        d.line((64, 186, 192, 186), fill=c, width=s)
+    elif kind == "nodes":
+        pts = [(86, 88), (170, 80), (128, 136), (90, 184), (176, 178)]
+        for a, b in ((0, 2), (1, 2), (2, 3), (2, 4)):
+            d.line((pts[a][0], pts[a][1], pts[b][0], pts[b][1]), fill=c, width=7)
+        for x, y in pts:
+            d.ellipse((x - 12, y - 12, x + 12, y + 12), outline=c, width=7)
+            d.ellipse((x - 5, y - 5, x + 5, y + 5), fill=c)
+    elif kind == "layers":
+        d.polygon([(128, 64), (196, 96), (128, 128), (60, 96)], outline=c, width=s)
+        d.line((60, 128, 128, 160), fill=c, width=s)
+        d.line((128, 160, 196, 128), fill=c, width=s)
+        d.line((60, 156, 128, 188), fill=c, width=s)
+        d.line((128, 188, 196, 156), fill=c, width=s)
+    elif kind == "send":
+        d.polygon([(68, 80), (196, 128), (68, 176), (92, 128)], outline=c, width=s)
+        d.line((92, 128, 196, 128), fill=c, width=s)
+    elif kind == "search":
+        d.ellipse((74, 70, 166, 162), outline=c, width=s)
+        d.line((150, 148, 196, 194), fill=c, width=s)
+    else:
+        d.ellipse((88, 88, 168, 168), outline=c, width=s)
+    path = PREP / f"icon_{kind}.png"
+    img.save(path)
+    return path
+
+
+def geo_marks() -> dict[str, Path]:
+    PREP.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    # Light geometric grid for section / cover accents
+    grid = Image.new("RGBA", (1200, 800), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(grid)
+    for x in range(0, 1200, 48):
+        gd.line((x, 0, x, 800), fill=(11, 31, 58, 18), width=1)
+    for y in range(0, 800, 48):
+        gd.line((0, y, 1200, y), fill=(11, 31, 58, 18), width=1)
+    p = PREP / "geo_grid.png"
+    grid.save(p)
+    paths["grid"] = p
+
+    tri = Image.new("RGBA", (700, 700), (0, 0, 0, 0))
+    ImageDraw.Draw(tri).polygon([(700, 0), (700, 700), (0, 700)], fill=(11, 31, 58, 255))
+    p = PREP / "geo_tri.png"
+    tri.save(p)
+    paths["tri"] = p
+
+    # Thin frame corners
+    fr = Image.new("RGBA", (220, 220), (0, 0, 0, 0))
+    fd = ImageDraw.Draw(fr)
+    fd.line((8, 8, 140, 8), fill=(11, 31, 58, 255), width=6)
+    fd.line((8, 8, 8, 140), fill=(11, 31, 58, 255), width=6)
+    p = PREP / "geo_corner.png"
+    fr.save(p)
+    paths["corner"] = p
+    return paths
+
+
+def prepare() -> dict[str, Path]:
+    paths = geo_marks()
+    paths["cover_diag"] = save_photo_diag("cover_diag", "cover.jpg", (1180, 1500))
+    paths["cover_rect"] = save_photo("cover_rect", "cover.jpg", (980, 1240), 8)
+    paths["writing"] = save_photo("writing", "writing.jpg", (1100, 1480), 8)
+    paths["team"] = save_photo("team", "problem.jpg", (1400, 900), 8)
+    paths["studio"] = save_photo("studio", "studio.jpg", (1100, 1480), 8)
+    paths["city"] = save_photo("city", "city.jpg", (1200, 1200), 8)
+    paths["desk"] = save_photo("desk", "desk.jpg", (1600, 720), 8)
+    paths["books"] = save_photo("books", "books.jpg", (1100, 1480), 8)
+    paths["archive"] = save_photo("archive", "archive.jpg", (1600, 620), 8)
+    paths["office"] = save_photo("office", "office.jpg", (1600, 720), 8)
+    paths["phone"] = save_photo("phone", "phone.jpg", (1100, 1480), 8)
+    paths["phone_wide"] = save_photo("phone_wide", "phone.jpg", (1400, 520), 8)
+    for kind in (
+        "radar",
+        "pen",
+        "layout",
+        "image",
+        "book",
+        "phone",
+        "shield",
+        "library",
+        "nodes",
+        "layers",
+        "send",
+        "search",
+    ):
+        paths[f"icon_{kind}"] = line_icon(kind)
+    return paths
+
+
+# ---------------------------------------------------------------------------
+# Slides
+# ---------------------------------------------------------------------------
+
+def slide_cover(prs, a):
     s = blank(prs)
-    bg(s, "bg_ink_cover", paths)
-    picture(s, "constellation", 7.25, 0.35, 5.95, 5.95, paths)
-    kicker(s, 0.85, 1.72, "Product briefing  ·  phiên bản 2.4.8", BRASS)
+    rect(s, 0, 0, 13.333, 7.5, WHITE)
+    rect(s, 0, 0, 13.333, 0.08, NAVY)
+    pic(s, a["cover_diag"], 6.55, 0, 6.85, 7.5)
+    rect(s, 0, 7.22, 13.333, 0.28, NAVY)
+
+    add_text(s, MX, 0.42, 5.8, 0.28, "PRODUCT BRIEFING  ·  V2.4.8", 11, BLUE, True)
     add_mixed(
         s,
-        0.82,
-        2.08,
-        7.4,
-        1.15,
+        MX,
+        1.55,
+        6.1,
+        1.05,
         [
-            {"text": "AIWrite", "size": 60, "color": IVORY, "bold": True},
-            {"text": "X", "size": 60, "color": EMBER, "bold": True},
+            {"text": "AIWrite", "size": 44, "color": NAVY, "bold": True},
+            {"text": "X", "size": 44, "color": BLUE, "bold": True},
         ],
     )
-    rect(s, 0.85, 3.28, 0.72, 0.055, EMBER)
-    add_text(s, 0.85, 3.48, 7.0, 0.48, "Nền tảng sáng tạo nội dung thông minh", 22, IVORY, False)
+    rect(s, MX, 2.68, 0.70, 0.055, NAVY)
+    add_text(s, MX, 2.92, 5.9, 0.85, "Nền tảng sáng tạo\nnội dung thông minh", 22, NAVY, True)
     add_text(
         s,
-        0.85,
-        4.08,
-        6.6,
-        0.95,
+        MX,
+        3.95,
+        5.7,
+        1.05,
         "Chọn đề tài nóng, viết, dàn trang, minh họa và đăng — một dây chuyền tự động, không phải một hộp chat.",
-        16,
-        RGBColor(0xC9, 0xC2, 0xB6),
+        14,
+        BODY,
     )
-    rrect(s, 0.85, 5.28, 3.55, 0.42, EMBER, 0.5)
-    add_text(s, 0.85, 5.30, 3.55, 0.38, "CrewAI  ·  AIForge  ·  V2.4.8", 12, WHITE, True, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
-    add_text(s, 4.58, 5.32, 3.4, 0.36, "Nhà sáng tạo và đội vận hành", 13, MUTED, False, PP_ALIGN.LEFT, MSO_ANCHOR.MIDDLE)
-    add_text(s, 0.85, 6.85, 4.0, 0.28, "aiwritex.voidai.cc", 12, BRASS, False)
-    add_text(s, 8.6, 6.85, 3.9, 0.28, "Giới thiệu sản phẩm  ·  2026", 12, MUTED, False, PP_ALIGN.RIGHT)
+    # Three academic meta chips
+    chips = [("15", "slide"), ("6", "nền tảng"), ("V2.4.8", "phiên bản")]
+    for i, (n, l) in enumerate(chips):
+        x = MX + i * 1.85
+        rrect(s, x, 5.25, 1.72, 1.05, ICE, 0.10)
+        add_text(s, x, 5.36, 1.72, 0.42, n, 16, NAVY, True, PP_ALIGN.CENTER)
+        add_text(s, x, 5.80, 1.72, 0.32, l.upper(), 10, MUTED, True, PP_ALIGN.CENTER)
+    add_text(s, MX, 7.26, 6.0, 0.20, "Dành cho nhà sáng tạo và đội vận hành", 10, WHITE, False)
+    add_text(s, 8.4, 7.26, 4.4, 0.20, "aiwritex.voidai.cc", 10, WHITE, False, PP_ALIGN.RIGHT)
+    fade(s)
 
 
-def slide_agenda(prs, paths, total):
+def slide_agenda(prs, a):
     s = blank(prs)
-    bg(s, "bg_paper", paths)
-    kicker(s, 0.70, 0.42, "Hành trình 30 phút")
-    add_text(s, 0.70, 0.78, 5.4, 1.35, "Năm chương,\nmột câu chuyện.", 32, INK_TEXT, True)
+    canvas(s)
+    rect(s, 0, 0, 4.15, 7.5, NAVY)
+    rect(s, 0, 0, 4.15, 0.08, BLUE)
+    add_text(s, 0.45, 0.55, 3.3, 0.28, "HÀNH TRÌNH", 11, HAIR, True)
+    add_text(s, 0.45, 1.00, 3.3, 1.50, "Năm chương,\nmột hệ thống.", 26, WHITE, True)
     add_text(
         s,
-        0.70,
-        2.30,
-        4.6,
-        1.3,
-        "Từ áp lực vận hành nội dung đến dây chuyền hoàn chỉnh: đề tài, chất lượng, thị giác và phân phối.",
-        15,
-        WARM,
+        0.45,
+        2.75,
+        3.25,
+        1.40,
+        "Từ áp lực vận hành đến dây chuyền hoàn chỉnh: đề tài, chất lượng, thị giác, phân phối.",
+        13,
+        HAIR,
     )
+    add_text(s, 0.45, 6.95, 3.25, 0.28, "AIWriteX  ·  02 / 15", 10, HAIR, False)
+
     items = [
-        ("01", "Bối cảnh", "Vì sao tốc độ nội dung đang chậm hơn thuật toán."),
-        ("02", "Giải pháp", "AIWriteX là xưởng nội dung, không phải chatbot."),
-        ("03", "Năng lực", "Radar, nền tảng, chuyên môn, thị giác, tiểu thuyết."),
+        ("01", "Bối cảnh", "Vì sao tốc độ nội dung chậm hơn thuật toán."),
+        ("02", "Giải pháp", "Một xưởng nội dung, không phải chatbot."),
+        ("03", "Năng lực", "Radar, nền tảng, chuyên môn, thị giác."),
         ("04", "Công nghệ", "Đa tác nhân CrewAI, tìm kiếm thời gian thực."),
-        ("05", "Bắt đầu", "Bản phần mềm một chạm hoặc mã nguồn tùy biến."),
+        ("05", "Bắt đầu", "Bản phần mềm một chạm hoặc mã nguồn."),
     ]
-    top = 0.55
-    for i, (num, title, desc) in enumerate(items):
-        y = top + i * 1.18
-        rrect(s, 6.55, y, 6.05, 1.05, IVORY, 0.10)
-        rect(s, 6.55, y, 6.05, 0.07, EMBER if i % 2 == 0 else BRASS)
-        add_text(s, 6.85, y + 0.16, 0.70, 0.36, num, 16, EMBER, True)
-        add_text(s, 7.60, y + 0.14, 4.7, 0.36, title, 18, INK_TEXT, True)
-        add_text(s, 7.60, y + 0.52, 4.7, 0.40, desc, 13, WARM, False)
-    footer(s, 2, total, "Mục lục")
+    for i, (num, t, d) in enumerate(items):
+        y = 0.42 + i * 1.22
+        add_text(s, 4.55, y + 0.18, 0.70, 0.40, num, 16, BLUE, True)
+        add_text(s, 5.40, y + 0.14, 7.2, 0.40, t, 20, NAVY, True)
+        add_text(s, 5.40, y + 0.56, 7.2, 0.36, d, 13, BODY, False)
+        if i < 4:
+            rect(s, 5.40, y + 1.08, 7.15, 0.012, RULE)
+    fade(s)
 
 
-def slide_problem(prs, paths, total):
+def slide_problem(prs, a):
     s = blank(prs)
-    bg(s, "bg_paper", paths)
-    kicker(s, 0.70, 0.40, "Bối cảnh")
-    add_text(s, 0.70, 0.74, 11.8, 0.70, "Người sáng tạo đang chạy sau thuật toán", 30, INK_TEXT, True)
+    canvas(s)
+    kicker(s, "Bối cảnh")
+    title(s, "Người sáng tạo đang chạy sau thuật toán", w=7.4, size=24)
     add_text(
         s,
-        0.70,
-        1.48,
-        11.2,
+        MX,
+        1.28,
+        7.3,
         0.55,
         "Ý tưởng tốt không đủ. Thiếu tốc độ, thiếu bản sắc, thiếu một hệ thống phân phối thống nhất.",
-        16,
-        WARM,
+        14,
+        BODY,
     )
+    pic(s, a["writing"], 8.55, 0.42, 4.15, 6.45)
     cards = [
-        ("01", "Trễ nhịp nóng", "Đề tài lên sóng rồi mới viết. Bài ra cửa khi đỉnh đã qua — đọc ít, lan tỏa yếu.", EMBER),
-        ("02", "Giống nhau đến nhàm", "Văn AI đều, vô cảm, dễ bị đánh dấu là máy viết. Người đọc bỏ cuộc từ đoạn mở.", BRASS),
-        ("03", "Vận hành rời rạc", "WeChat, Xiaohongshu, Toutiao — mỗi nơi một quy trình, một định dạng, một đội ngũ đuối sức.", FOREST),
+        ("01", "Trễ nhịp nóng", "Đề tài lên sóng rồi mới viết. Bài ra cửa khi đỉnh đã qua — đọc ít, lan tỏa yếu."),
+        ("02", "Giống nhau đến nhàm", "Văn AI đều, vô cảm, dễ bị đánh dấu là máy viết. Người đọc bỏ cuộc từ đoạn mở."),
+        ("03", "Vận hành rời rạc", "WeChat, Xiaohongshu, Toutiao — mỗi nơi một quy trình, một định dạng."),
     ]
-    for i, (num, title, body, accent) in enumerate(cards):
-        x = 0.70 + i * 4.10
-        rrect(s, x, 2.28, 3.90, 4.15, IVORY, 0.08)
-        rect(s, x, 2.28, 3.90, 0.08, accent)
-        add_text(s, x + 0.32, 2.58, 3.26, 0.40, num, 15, accent, True)
-        add_text(s, x + 0.32, 3.10, 3.26, 1.05, title, 22, INK_TEXT, True)
-        add_text(s, x + 0.32, 4.28, 3.26, 1.70, body, 15, WARM, False)
-    footer(s, 3, total, "Bối cảnh")
+    for i, (n, t, b) in enumerate(cards):
+        y = 1.98 + i * 1.58
+        rrect(s, MX, y, 7.55, 1.45, WHITE, 0.07)
+        rect(s, MX, y, 7.55, 0.07, NAVY)
+        add_text(s, 0.88, y + 0.22, 1.0, 0.32, n, 13, BLUE, True)
+        add_text(s, 1.85, y + 0.20, 6.05, 0.36, t, 16, NAVY, True)
+        add_text(s, 1.85, y + 0.62, 6.05, 0.66, b, 13, BODY, False)
+    footer(s, 3, "Bối cảnh")
+    fade(s)
 
 
-def slide_solution(prs, paths, total):
+def slide_solution(prs, a):
     s = blank(prs)
-    bg(s, "bg_ink", paths)
-    kicker(s, 0.70, 0.42, "Giải pháp", BRASS)
-    add_text(s, 0.70, 0.78, 8.6, 1.15, "Một xưởng nội dung,\nkhông phải một hộp chat.", 30, IVORY, True)
+    canvas(s)
+    kicker(s, "Giải pháp")
+    title(s, "Một xưởng nội dung, không phải một hộp chat", w=8.2, size=24)
     add_text(
         s,
+        MX,
+        1.28,
+        7.6,
         0.70,
-        2.10,
-        7.4,
-        1.15,
-        "AIWriteX ghép radar xu hướng, tìm kiếm thời gian thực, đa tác nhân, dàn trang và đăng bài thành một dây chuyền. Bài ra cửa nhanh hơn đỉnh sóng — và vẫn mang giọng người.",
-        15,
-        RGBColor(0xC9, 0xC2, 0xB6),
+        "AIWriteX ghép radar xu hướng, tìm kiếm thời gian thực, đa tác nhân, dàn trang và đăng bài thành một dây chuyền.",
+        14,
+        BODY,
     )
+    pic(s, a["studio"], 9.05, 0.42, 3.65, 6.45)
     pillars = [
-        ("Đề tài", "Radar nóng toàn mạng. Cảnh báo ngựa ô trước 2–6 giờ."),
-        ("Chất lượng", "Đa tác nhân, khử vị AI, chuyên môn theo ngành."),
-        ("Thị giác", "23 kiểu dàn trang, 32 mẫu ảnh, sinh ảnh trong luồng."),
-        ("Phân phối", "WeChat, Xiaohongshu, Baijiahao, Toutiao, tiểu thuyết, Weibo."),
+        ("icon_radar", "Đề tài", "Radar nóng toàn mạng. Cảnh báo ngựa ô trước 2–6 giờ."),
+        ("icon_pen", "Chất lượng", "Đa tác nhân, khử vị AI, chuyên môn theo ngành."),
+        ("icon_layout", "Thị giác", "23 kiểu dàn trang, 32 mẫu ảnh, sinh ảnh trong luồng."),
+        ("icon_send", "Phân phối", "WeChat, Xiaohongshu, Baijiahao, Toutiao, tiểu thuyết, Weibo."),
     ]
-    for i, (t, b) in enumerate(pillars):
-        x = 0.70 + (i % 2) * 4.05
-        y = 3.50 + (i // 2) * 1.55
-        rrect(s, x, y, 3.88, 1.40, INK_2, 0.10)
-        rect(s, x, y, 3.88, 0.07, EMBER if i % 2 == 0 else BRASS)
-        add_text(s, x + 0.28, y + 0.18, 3.40, 0.36, t, 16, IVORY, True)
-        add_text(s, x + 0.28, y + 0.58, 3.40, 0.68, b, 13, MUTED, False)
-    picture(s, "icon_spark", 10.55, 0.85, 1.55, 1.55, paths)
-    add_text(s, 9.95, 2.55, 2.75, 0.70, "Một lần chạy.\nBài sẵn sàng đăng.", 14, BRASS, True, PP_ALIGN.RIGHT)
-    footer(s, 4, total, "Giải pháp", dark=True)
+    for i, (ic, t, b) in enumerate(pillars):
+        x = MX + (i % 2) * 4.05
+        y = 2.15 + (i // 2) * 2.20
+        rrect(s, x, y, 3.88, 2.05, WHITE, 0.07)
+        pic(s, a[ic], x + 0.22, y + 0.22, 0.52, 0.52)
+        add_text(s, x + 0.86, y + 0.30, 2.80, 0.38, t, 16, NAVY, True)
+        add_text(s, x + 0.22, y + 0.92, 3.44, 0.92, b, 13, BODY, False)
+    footer(s, 4, "Giải pháp")
+    fade(s)
 
 
-def slide_section(prs, paths, total):
+def slide_section(prs, a):
     s = blank(prs)
-    bg(s, "bg_ink_section", paths)
-    add_text(s, 0.85, 2.15, 2.2, 0.40, "03", 18, BRASS, True)
-    rect(s, 1.45, 2.30, 0.70, 0.04, EMBER)
-    add_text(s, 0.85, 2.60, 11.4, 1.10, "Năng lực cốt lõi", 48, IVORY, True)
+    rect(s, 0, 0, 13.333, 7.5, MIST)
+    rect(s, 0, 0, 6.55, 7.5, NAVY)
+    rect(s, 0, 0, 13.333, 0.08, BLUE)
+    add_text(s, 0.55, 1.55, 5.4, 0.28, "CHƯƠNG  03", 12, HAIR, True)
+    rect(s, 0.55, 1.98, 0.70, 0.05, WHITE)
+    add_text(s, 0.55, 2.25, 5.5, 1.35, "Năng lực\ncốt lõi", 36, WHITE, True)
     add_text(
         s,
-        0.85,
+        0.55,
         3.85,
-        9.2,
-        0.70,
-        "Từ tín hiệu nóng đến bài đăng hoàn chỉnh — sáu năng lực đứng trên cùng một dây chuyền.",
-        18,
-        RGBColor(0xC9, 0xC2, 0xB6),
+        5.4,
+        1.15,
+        "Từ tín hiệu nóng đến bài đăng hoàn chỉnh — sáu năng lực trên cùng một dây chuyền.",
+        15,
+        HAIR,
     )
-    footer(s, 5, total, "Chương", dark=True)
+    add_text(s, 0.55, 6.95, 5.4, 0.26, "AIWriteX  ·  05 / 15", 10, HAIR, False)
+    pic(s, a["city"], 6.90, 0.42, 5.80, 3.55)
+    caps = [
+        "01  Radar nóng",
+        "02  Sáu nền tảng",
+        "03  Chuyên môn",
+        "04  Xưởng thị giác",
+        "05  Tiểu thuyết",
+        "06  Tư liệu riêng",
+    ]
+    for i, label in enumerate(caps):
+        x = 6.90 + (i % 2) * 2.95
+        y = 4.15 + (i // 2) * 0.88
+        rrect(s, x, y, 2.80, 0.75, WHITE, 0.12)
+        add_text(s, x + 0.12, y, 2.56, 0.75, label, 13, NAVY, True, PP_ALIGN.LEFT, MSO_ANCHOR.MIDDLE)
+    fade(s)
 
 
-def slide_workflow(prs, paths, total):
+def slide_workflow(prs, a):
     s = blank(prs)
-    bg(s, "bg_paper", paths)
-    kicker(s, 0.70, 0.40, "Dây chuyền")
-    add_text(s, 0.70, 0.74, 11.5, 0.62, "Sáu nhịp. Một lần chạy.", 30, INK_TEXT, True)
+    canvas(s)
+    kicker(s, "Dây chuyền")
+    title(s, "Sáu nhịp. Một lần chạy.", size=26)
     add_text(
         s,
-        0.70,
-        1.40,
-        11.2,
-        0.45,
+        MX,
+        1.22,
+        12.0,
+        0.40,
         "Nhà nghiên cứu, nhà văn, biên tập và nhà thiết kế làm việc nối tiếp — bạn chỉ bấm bắt đầu.",
-        15,
-        WARM,
+        14,
+        BODY,
     )
     steps = [
-        ("01", "Chọn đề tài", "Radar nóng và biển xanh từ thư viện riêng."),
-        ("02", "Tìm & tham chiếu", "AIForge tìm kiếm thời gian thực, lấy bài đối thủ."),
-        ("03", "Viết đa tác nhân", "CrewAI chia vai: nghiên cứu, viết, duyệt."),
-        ("04", "Dàn trang", "23 kiểu Markdown, HTML theo nền tảng."),
-        ("05", "Minh họa", "Sinh ảnh trong luồng, 32 mẫu chuyên nghiệp."),
-        ("06", "Đăng / hẹn giờ", "Nháp, đăng, nhiều tài khoản, ảnh dài."),
+        ("01", "icon_radar", "Chọn đề tài", "Radar nóng và biển xanh từ thư viện riêng."),
+        ("02", "icon_search", "Tìm & tham chiếu", "AIForge tìm kiếm thời gian thực, lấy bài đối thủ."),
+        ("03", "icon_pen", "Viết đa tác nhân", "CrewAI chia vai: nghiên cứu, viết, duyệt."),
+        ("04", "icon_layout", "Dàn trang", "23 kiểu Markdown, HTML theo nền tảng."),
+        ("05", "icon_image", "Minh họa", "Sinh ảnh trong luồng, 32 mẫu chuyên nghiệp."),
+        ("06", "icon_send", "Đăng / hẹn giờ", "Nháp, đăng, nhiều tài khoản, ảnh dài."),
     ]
-    rect(s, 1.28, 2.72, 10.72, 0.025, LINE)
-    for i, (num, title, body) in enumerate(steps):
-        x = 0.78 + i * 2.05
-        oval(s, x + 0.68, 2.52, 0.42, 0.42, EMBER if i % 2 == 0 else FOREST)
-        add_text(s, x + 0.68, 2.56, 0.42, 0.34, str(i + 1), 12, WHITE, True, PP_ALIGN.CENTER)
-        add_text(s, x, 3.18, 1.90, 0.70, title, 15, INK_TEXT, True, PP_ALIGN.CENTER)
-        add_text(s, x, 3.90, 1.90, 1.35, body, 12, WARM, False, PP_ALIGN.CENTER)
-    rrect(s, 0.70, 5.50, 11.93, 1.18, IVORY, 0.10)
+    for i, (n, ic, t, b) in enumerate(steps):
+        x = 0.50 + i * 2.12
+        rrect(s, x, 1.82, 2.02, 3.55, WHITE, 0.07)
+        add_text(s, x + 0.12, 1.96, 1.78, 0.30, n, 12, BLUE, True)
+        pic(s, a[ic], x + 0.68, 2.38, 0.62, 0.62)
+        add_text(s, x + 0.10, 3.18, 1.82, 0.70, t, 13, NAVY, True, PP_ALIGN.CENTER)
+        add_text(s, x + 0.10, 3.92, 1.82, 1.20, b, 11, BODY, False, PP_ALIGN.CENTER)
+        if i < 5:
+            rect(s, x + 2.02, 3.50, 0.10, 0.018, HAIR)
+    rrect(s, MX, 5.55, 12.09, 1.20, WHITE, 0.07)
+    rect(s, MX, 5.55, 12.09, 0.07, NAVY)
     add_text(
         s,
-        0.98,
-        5.68,
-        11.4,
-        0.82,
+        0.92,
+        5.72,
+        11.5,
+        0.88,
         "Hai chế độ cùng một lõi: phần mềm cho người không muốn đụng mã — và chế độ phát triển khi bạn cần tùy biến sâu config.yaml, mẫu và mô hình.",
-        15,
-        INK_TEXT,
+        14,
+        BODY,
         False,
         PP_ALIGN.LEFT,
         MSO_ANCHOR.MIDDLE,
     )
-    footer(s, 6, total, "Dây chuyền")
+    footer(s, 6, "Dây chuyền")
+    fade(s)
 
 
-def slide_radar(prs, paths, total):
+def slide_radar(prs, a):
     s = blank(prs)
-    bg(s, "bg_paper", paths)
-    kicker(s, 0.70, 0.40, "Radar nóng")
-    add_text(s, 0.70, 0.74, 7.4, 1.15, "Vào sóng trước\nđám đông.", 32, INK_TEXT, True)
+    canvas(s)
+    kicker(s, "Radar nóng")
+    title(s, "Vào sóng trước đám đông.", w=7.2, size=26)
     add_text(
         s,
-        0.70,
-        2.05,
-        6.8,
+        MX,
+        1.28,
+        7.1,
         0.85,
-        "Động cơ dự báo lưu lượng riêng: thuật toán vật lý cộng phán đoán mô hình. Gom Weibo, Douyin, Xiaohongshu và bảng nóng — từ chối nội dung đã cũ.",
-        15,
-        WARM,
+        "Động cơ dự báo lưu lượng riêng: thuật toán vật lý cộng phán đoán mô hình. Gom Weibo, Douyin, Xiaohongshu và bảng nóng.",
+        14,
+        BODY,
     )
+    pic(s, a["city"], 8.55, 0.42, 4.15, 6.45)
     points = [
         ("Trước 2–6 giờ", "Khóa chủ đề tiềm năng trước khi đỉnh xuất hiện trên bảng nóng."),
         ("Đào ngựa ô", "Nhiệt gần 0 nhưng dự báo tăng mạnh trong 12 giờ — cảnh báo sớm."),
@@ -613,64 +642,64 @@ def slide_radar(prs, paths, total):
         ("Một chạm vào luồng", "Đưa đề tài thẳng vào sinh bài, dàn trang và đăng."),
     ]
     for i, (t, b) in enumerate(points):
-        y = 3.05 + i * 0.88
-        rrect(s, 0.70, y, 7.15, 0.78, IVORY, 0.12)
-        oval(s, 0.92, y + 0.26, 0.26, 0.26, EMBER if i % 2 == 0 else BRASS)
-        add_text(s, 1.38, y + 0.08, 6.2, 0.30, t, 15, INK_TEXT, True)
-        add_text(s, 1.38, y + 0.40, 6.2, 0.30, b, 12, WARM, False)
-    picture(s, "radar_art", 8.25, 1.20, 4.45, 4.45, paths)
-    add_text(s, 8.30, 5.72, 4.4, 0.70, "Nhiệt 0 hôm nay.\nĐỉnh sóng ngày mai.", 14, FOREST, True, PP_ALIGN.CENTER)
-    footer(s, 7, total, "Radar nóng")
+        y = 2.20 + i * 1.12
+        rrect(s, MX, y, 7.55, 1.02, WHITE, 0.10)
+        rect(s, MX, y, 7.55, 0.06, NAVY)
+        add_text(s, 0.86, y + 0.14, 7.10, 0.30, t, 14, NAVY, True)
+        add_text(s, 0.86, y + 0.48, 7.10, 0.44, b, 12, BODY, False)
+    footer(s, 7, "Radar nóng")
+    fade(s)
 
 
-def slide_platforms(prs, paths, total):
+def slide_platforms(prs, a):
     s = blank(prs)
-    bg(s, "bg_paper", paths)
-    kicker(s, 0.70, 0.40, "Ma trận nền tảng")
-    add_text(s, 0.70, 0.74, 12.0, 0.58, "Một xưởng. Sáu điểm chạm.", 30, INK_TEXT, True)
+    canvas(s)
+    kicker(s, "Ma trận nền tảng")
+    title(s, "Một xưởng. Sáu điểm chạm.", size=26)
     add_text(
         s,
-        0.70,
-        1.38,
-        11.6,
+        MX,
+        1.22,
+        12.0,
         0.40,
         "Không còn kẹt ở một WeChat. Cùng một bài gốc, tách bản theo thói quen đọc của từng kênh.",
-        15,
-        WARM,
+        14,
+        BODY,
     )
     plats = [
-        ("WeChat", "Ảnh-chữ, dán ảnh, nháp, đăng, ảnh dài, HTML theo mẫu, TXT và Markdown."),
-        ("Xiaohongshu", "Ảnh-chữ, nháp, đăng tự động, chế độ ảnh dài cho feed."),
-        ("Baijiahao", "Ảnh-chữ, dán ảnh, nháp, đăng, ảnh dài, HTML / MD / TXT."),
-        ("Toutiao", "Ảnh-chữ, dán ảnh, nháp, đăng, ảnh dài, HTML theo mẫu."),
-        ("Tomato Novel", "Đăng tiểu thuyết, tạo quyển, nháp, tự động xuất bản, TXT."),
-        ("Weibo", "Ảnh-chữ, đăng tự động, TXT và Markdown."),
+        ("icon_layout", "WeChat", "Ảnh-chữ, dán ảnh, nháp, đăng, ảnh dài, HTML theo mẫu, TXT và Markdown."),
+        ("icon_image", "Xiaohongshu", "Ảnh-chữ, nháp, đăng tự động, chế độ ảnh dài cho feed."),
+        ("icon_send", "Baijiahao", "Ảnh-chữ, dán ảnh, nháp, đăng, ảnh dài, HTML / MD / TXT."),
+        ("icon_layers", "Toutiao", "Ảnh-chữ, dán ảnh, nháp, đăng, ảnh dài, HTML theo mẫu."),
+        ("icon_book", "Tomato Novel", "Đăng tiểu thuyết, tạo quyển, nháp, tự động xuất bản, TXT."),
+        ("icon_pen", "Weibo", "Ảnh-chữ, đăng tự động, TXT và Markdown."),
     ]
-    accents = [EMBER, BRASS, FOREST, INK, EMBER, BRASS]
-    for i, ((name, body), acc) in enumerate(zip(plats, accents)):
-        x = 0.70 + (i % 3) * 4.10
-        y = 2.00 + (i // 3) * 2.30
-        rrect(s, x, y, 3.92, 2.12, IVORY, 0.09)
-        rect(s, x, y, 3.92, 0.08, acc)
-        add_text(s, x + 0.28, y + 0.28, 3.36, 0.42, name, 18, INK_TEXT, True)
-        add_text(s, x + 0.28, y + 0.78, 3.36, 1.10, body, 13, WARM, False)
-    footer(s, 8, total, "Nền tảng")
+    for i, (ic, name, body) in enumerate(plats):
+        x = MX + (i % 3) * 4.10
+        y = 1.82 + (i // 3) * 2.40
+        rrect(s, x, y, 3.92, 2.22, WHITE, 0.07)
+        rect(s, x, y, 3.92, 0.07, NAVY)
+        pic(s, a[ic], x + 0.22, y + 0.28, 0.40, 0.40)
+        add_text(s, x + 0.74, y + 0.32, 2.95, 0.36, name, 15, NAVY, True)
+        add_text(s, x + 0.24, y + 0.86, 3.44, 1.15, body, 13, BODY, False)
+    footer(s, 8, "Nền tảng")
+    fade(s)
 
 
-def slide_tracks(prs, paths, total):
+def slide_tracks(prs, a):
     s = blank(prs)
-    bg(s, "bg_paper", paths)
-    kicker(s, 0.70, 0.40, "Chuyên gia theo ngành")
-    add_text(s, 0.70, 0.74, 8.8, 1.10, "Viết như chủ bút\nchuyên ngành.", 32, INK_TEXT, True)
+    canvas(s)
+    kicker(s, "Chuyên gia theo ngành")
+    title(s, "Viết như chủ bút chuyên ngành.", w=12.0, size=26)
     add_text(
         s,
+        MX,
+        1.22,
+        12.0,
         0.70,
-        2.00,
-        7.2,
-        1.15,
-        "Không phải một nhãn dán. Mỗi tuyến chuyên môn nhúng chân dung độc giả, ranh giới nội dung, nhịp cấu trúc, giọng văn, ngưỡng chất lượng và yêu cầu tuân thủ vào cùng một luồng sinh bài.",
-        15,
-        WARM,
+        "Không phải một nhãn dán. Mỗi tuyến nhúng chân dung độc giả, ranh giới nội dung, nhịp cấu trúc, giọng văn, ngưỡng chất lượng và yêu cầu tuân thủ vào cùng một luồng sinh bài.",
+        14,
+        BODY,
     )
     tracks = [
         "Sức khỏe & dưỡng sinh",
@@ -685,173 +714,163 @@ def slide_tracks(prs, paths, total):
         "Ẩm thực & du lịch",
     ]
     for i, name in enumerate(tracks):
-        x = 0.70 + (i % 5) * 2.45
-        y = 3.32 + (i // 5) * 1.22
-        rrect(s, x, y, 2.32, 1.08, IVORY, 0.16)
-        add_text(s, x + 0.08, y + 0.12, 2.16, 0.28, f"{i + 1:02d}", 11, EMBER, True, PP_ALIGN.CENTER)
-        add_text(s, x + 0.08, y + 0.42, 2.16, 0.52, name, 13, INK_TEXT, True, PP_ALIGN.CENTER)
+        x = MX + (i % 5) * 2.45
+        y = 2.15 + (i // 5) * 1.85
+        rrect(s, x, y, 2.32, 1.68, WHITE, 0.08)
+        rect(s, x, y, 2.32, 0.07, NAVY)
+        add_text(s, x + 0.10, y + 0.28, 2.12, 0.36, f"{i + 1:02d}", 14, BLUE, True, PP_ALIGN.CENTER)
+        add_text(s, x + 0.12, y + 0.72, 2.08, 0.72, name, 13, NAVY, True, PP_ALIGN.CENTER)
     add_text(
         s,
+        MX,
+        6.00,
+        12.09,
         0.70,
-        5.85,
-        11.9,
-        0.70,
-        "Một tuyến có nhiều phiên bản mẫu — tách độc giả, độ sâu và chiến lược diễn đạt. Phù hợp khi bạn vận hành lâu dài cùng một chuyên mục.",
-        14,
-        WARM,
+        "Một tuyến có nhiều phiên bản mẫu — tách độc giả, độ sâu và chiến lược diễn đạt. Phù hợp khi vận hành lâu dài cùng một chuyên mục.",
+        13,
+        BODY,
     )
-    footer(s, 9, total, "Chuyên môn")
+    footer(s, 9, "Chuyên môn")
+    fade(s)
 
 
-def slide_visual(prs, paths, total):
+def slide_visual(prs, a):
     s = blank(prs)
-    bg(s, "bg_paper", paths)
-    kicker(s, 0.70, 0.40, "Xưởng thị giác")
-    add_text(s, 0.70, 0.74, 12.0, 0.58, "Không chỉ “có ảnh”. Có hệ thống nhìn.", 28, INK_TEXT, True)
+    canvas(s)
+    kicker(s, "Xưởng thị giác")
+    title(s, "Không chỉ có ảnh. Có hệ thống nhìn.", size=24)
+    pic(s, a["desk"], MX, 1.28, 12.09, 1.72)
     stats = [
         ("23", "kiểu dàn trang Markdown", "Chín nhóm chủ đề, chỉnh cho WeChat và feed."),
         ("32", "mẫu ảnh chuyên nghiệp", "Chín nhóm. Ảnh và chữ đi cùng một nhịp."),
-        ("9", "nhóm chủ đề thị giác", "Ảnh trong luồng tự vào kho. Import hoặc sinh mới."),
+        ("09", "nhóm chủ đề thị giác", "Ảnh trong luồng tự vào kho. Import hoặc sinh mới."),
     ]
     for i, (n, t, b) in enumerate(stats):
-        x = 0.70 + i * 4.10
-        rrect(s, x, 1.55, 3.92, 2.55, IVORY, 0.08)
-        add_text(s, x + 0.28, 1.72, 3.36, 0.85, n, 40, EMBER if i != 1 else BRASS if i == 1 else FOREST, True)
-        add_text(s, x + 0.28, 2.58, 3.36, 0.55, t, 16, INK_TEXT, True)
-        add_text(s, x + 0.28, 3.18, 3.36, 0.70, b, 13, WARM, False)
+        x = MX + i * 4.10
+        rrect(s, x, 3.18, 3.92, 1.55, WHITE, 0.07)
+        add_text(s, x + 0.22, 3.30, 1.20, 0.55, n, 26, NAVY, True)
+        add_text(s, x + 1.40, 3.36, 2.30, 0.50, t, 13, NAVY, True)
+        add_text(s, x + 1.40, 3.88, 2.30, 0.70, b, 12, BODY, False)
     items = [
-        ("icon_layout", "Mẫu Markdown", "Chín nhóm sẵn. Chọn theo loại đề tài hoặc để hệ thống chọn ngẫu nhiên."),
-        ("icon_image", "Mẫu ảnh", "Ảnh bìa và minh họa theo phong cách tạp chí, ghi chú, thương mại."),
-        ("icon_spark", "Prompt Center", "Kho câu lệnh sinh ảnh. Học cách điều khiển, không chỉ bấm một nút."),
-        ("icon_pen", "Phòng thí nghiệm", "Sửa tham số, sinh lại, giữ bản đạt. Ảnh đạt chuẩn thì vào thư viện."),
+        ("icon_layout", "Mẫu Markdown", "Chín nhóm sẵn. Chọn theo loại đề tài."),
+        ("icon_image", "Mẫu ảnh", "Bìa và minh họa theo nhịp tạp chí."),
+        ("icon_layers", "Prompt Center", "Kho câu lệnh. Học cách điều khiển."),
+        ("icon_pen", "Phòng thí nghiệm", "Sửa tham số, giữ bản đạt, vào thư viện."),
     ]
     for i, (ic, t, b) in enumerate(items):
-        x = 0.70 + i * 3.08
-        picture(s, ic, x, 4.35, 0.58, 0.58, paths)
-        add_text(s, x + 0.70, 4.38, 2.25, 0.40, t, 14, INK_TEXT, True)
-        add_text(s, x, 5.08, 2.92, 1.35, b, 13, WARM, False)
-    footer(s, 10, total, "Thị giác")
+        x = MX + i * 3.08
+        pic(s, a[ic], x, 4.92, 0.42, 0.42)
+        add_text(s, x + 0.52, 4.96, 2.40, 0.34, t, 13, NAVY, True)
+        add_text(s, x, 5.48, 2.90, 0.95, b, 12, BODY, False)
+    footer(s, 10, "Thị giác")
+    fade(s)
 
 
-def slide_novel(prs, paths, total):
+def slide_novel(prs, a):
     s = blank(prs)
-    bg(s, "bg_paper", paths)
-    kicker(s, 0.70, 0.40, "Tiểu thuyết nối tiếp")
-    add_text(s, 0.70, 0.74, 7.6, 1.10, "Máy viết dài hơi,\nkhông quên nhân vật.", 30, INK_TEXT, True)
+    canvas(s)
+    kicker(s, "Tiểu thuyết nối tiếp")
+    title(s, "Máy viết dài hơi, không quên nhân vật.", w=7.6, size=24)
     add_text(
         s,
-        0.70,
-        2.00,
-        6.9,
-        1.05,
+        MX,
+        1.28,
+        7.4,
+        0.85,
         "Từ tia ý tưởng đến chương nối chương. Hệ thống nhớ ba tầng — ngắn, trung, toàn cục — để nhân vật không sụp, cốt truyện không tự mâu thuẫn.",
-        15,
-        WARM,
+        14,
+        BODY,
     )
-    flow = "Tạo truyện  →  Đại cương  →  Quyển  →  Nhân vật  →  Chương  →  Phục bút"
-    rrect(s, 0.70, 3.20, 7.05, 0.70, IVORY, 0.16)
-    add_text(s, 0.86, 3.32, 6.75, 0.48, flow, 13, INK_TEXT, True, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+    pic(s, a["books"], 8.70, 0.42, 4.00, 6.45)
+    rrect(s, MX, 2.25, 7.70, 0.62, ICE, 0.16)
+    add_text(
+        s,
+        0.78,
+        2.32,
+        7.35,
+        0.48,
+        "Tạo truyện  →  Đại cương  →  Quyển  →  Nhân vật  →  Chương  →  Phục bút",
+        12,
+        NAVY,
+        True,
+        PP_ALIGN.CENTER,
+        MSO_ANCHOR.MIDDLE,
+    )
     feats = [
         ("DNA nhân vật", "Không chỉ tên. Khối tính cách nhiều chiều, một chạm mở rộng thư viện người."),
         ("Khởi tạo nhanh", "Thế giới, nhân vật chính, đại cương và cấu trúc quyển dựng trong một bước."),
         ("Giọng người", "Khử vị AI trên chương dài. Chủ đề đọc sẵn, đăng thẳng WeChat."),
     ]
     for i, (t, b) in enumerate(feats):
-        y = 4.10 + i * 0.85
-        add_text(s, 0.70, y, 7.0, 0.30, t, 15, INK_TEXT, True)
-        add_text(s, 0.70, y + 0.30, 7.0, 0.48, b, 13, WARM, False)
-    rrect(s, 8.15, 0.95, 4.45, 5.55, INK, 0.08)
-    picture(s, "icon_book", 9.48, 1.35, 1.70, 1.70, paths)
-    add_text(s, 8.45, 3.25, 3.85, 0.70, "Ba tầng nhớ", 22, IVORY, True, PP_ALIGN.CENTER)
-    add_text(
-        s,
-        8.50,
-        4.00,
-        3.75,
-        2.10,
-        "Ngắn hạn giữ cảnh đang viết.\nTrung hạn giữ cung nhân vật.\nToàn cục giữ luật thế giới.\n\nHết “ăn setting”. Hết lệch giọng.",
-        14,
-        MUTED,
-        False,
-        PP_ALIGN.CENTER,
-    )
-    footer(s, 11, total, "Tiểu thuyết")
+        y = 3.08 + i * 1.18
+        rrect(s, MX, y, 7.70, 1.08, WHITE, 0.08)
+        add_text(s, 0.88, y + 0.14, 7.20, 0.32, t, 14, NAVY, True)
+        add_text(s, 0.88, y + 0.50, 7.20, 0.46, b, 13, BODY, False)
+    footer(s, 11, "Tiểu thuyết")
+    fade(s)
 
 
-def slide_mobile_deai(prs, paths, total):
+def slide_mobile(prs, a):
     s = blank(prs)
-    bg(s, "bg_paper", paths)
-    kicker(s, 0.70, 0.40, "Vận hành từ xa  ·  giọng người")
-    add_text(s, 0.70, 0.74, 12.0, 0.58, "Rời bàn phím. Giữ bản sắc.", 30, INK_TEXT, True)
-    rrect(s, 0.70, 1.55, 6.00, 5.00, IVORY, 0.07)
-    picture(s, "icon_phone", 0.98, 1.82, 0.72, 0.72, paths)
-    add_text(s, 1.85, 1.92, 4.5, 0.50, "Tác nhân điện thoại", 20, INK_TEXT, True)
+    canvas(s)
+    kicker(s, "Vận hành từ xa  ·  giọng người")
+    title(s, "Rời bàn phím. Giữ bản sắc.", size=26)
+    rrect(s, MX, 1.40, 6.05, 5.28, WHITE, 0.06)
+    pic(s, a["phone_wide"], 0.78, 1.55, 5.72, 1.28)
+    pic(s, a["icon_phone"], 0.88, 3.00, 0.46, 0.46)
+    add_text(s, 1.48, 3.06, 4.9, 0.38, "Tác nhân điện thoại", 16, NAVY, True)
     add_text(
         s,
-        0.98,
-        2.70,
-        5.40,
+        0.88,
+        3.52,
+        5.50,
         0.85,
-        "Điều khiển AIWriteX từ QQ, DingTalk, Feishu, Discord hoặc Telegram. Lệnh cố định khi cần nhanh — hội thoại tự nhiên khi cần linh hoạt.",
-        14,
-        WARM,
+        "Điều khiển từ QQ, DingTalk, Feishu, Discord hoặc Telegram. Lệnh cố định khi cần nhanh — hội thoại khi cần linh hoạt.",
+        13,
+        BODY,
     )
     bots = ["QQ", "DingTalk", "Feishu", "Discord", "Telegram"]
-    chip_w, gap = 1.58, 0.14
-    row1 = bots[:3]
-    row2 = bots[3:]
-    row1_x = 0.98
-    row2_x = 0.98 + (3 * chip_w + 2 * gap - (2 * chip_w + gap)) / 2
-    for i, name in enumerate(row1):
-        x = row1_x + i * (chip_w + gap)
-        rrect(s, x, 3.75, chip_w, 0.62, PAPER, 0.28)
-        add_text(s, x, 3.75, chip_w, 0.62, name, 13, INK_TEXT, True, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
-    for i, name in enumerate(row2):
-        x = row2_x + i * (chip_w + gap)
-        rrect(s, x, 4.52, chip_w, 0.62, PAPER, 0.28)
-        add_text(s, x, 4.52, chip_w, 0.62, name, 13, INK_TEXT, True, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
-    add_text(s, 0.98, 5.70, 5.40, 0.55, "Cấu hình một lần. Làm việc từ túi áo.", 13, FOREST, True)
+    for i, name in enumerate(bots):
+        x = 0.88 + (i % 3) * 1.85
+        y = 4.48 + (i // 3) * 0.70
+        if i >= 3:
+            x = 0.88 + 0.92 + (i - 3) * 1.85
+        rrect(s, x, y, 1.72, 0.58, ICE, 0.28)
+        add_text(s, x, y, 1.72, 0.58, name, 12, NAVY, True, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+    add_text(s, 0.88, 6.00, 5.50, 0.40, "Cấu hình một lần. Làm việc từ túi áo.", 13, BLUE, True)
 
-    rrect(s, 6.95, 1.55, 5.68, 5.00, INK, 0.07)
-    picture(s, "icon_shield", 7.22, 1.82, 0.72, 0.72, paths)
-    add_text(s, 8.10, 1.92, 4.2, 0.50, "Khử vị AI", 20, IVORY, True)
+    rrect(s, 6.92, 1.40, 5.78, 5.28, NAVY, 0.06)
+    pic(s, a["icon_shield"], 7.18, 1.62, 0.50, 0.50)
+    add_text(s, 7.82, 1.70, 4.6, 0.40, "Khử vị AI", 18, WHITE, True)
     add_text(
         s,
-        7.22,
-        2.70,
-        5.15,
-        0.80,
+        7.18,
+        2.28,
+        5.28,
+        0.85,
         "Không phải thay từ đồng nghĩa. Hệ thống phá chuỗi xác suất của văn máy — từ gốc, không từ bề mặt.",
-        14,
-        MUTED,
+        13,
+        HAIR,
     )
     deai = [
-        ("Bắt chước DNA từ ngữ", "Lấy “vân chữ” bài tham chiếu, nhúng vào bản sinh."),
+        ("Bắt chước DNA từ ngữ", "Lấy vân chữ bài tham chiếu, nhúng vào bản sinh."),
         ("Phá cấu trúc máy", "Làm phẳng list, xen ngắn dài, bớt liên từ máy."),
         ("Nhiễu cảm xúc", "Thêm góc nhìn chủ quan, câu hỏi tu từ, nhiệt độ người."),
     ]
     for i, (t, b) in enumerate(deai):
-        y = 3.60 + i * 0.85
-        add_text(s, 7.22, y, 5.15, 0.30, t, 14, BRASS, True)
-        add_text(s, 7.22, y + 0.30, 5.15, 0.42, b, 13, RGBColor(0xC9, 0xC2, 0xB6), False)
-    footer(s, 12, total, "Di động & giọng người")
+        y = 3.28 + i * 0.95
+        add_text(s, 7.18, y, 5.28, 0.32, t, 14, WHITE, True)
+        add_text(s, 7.18, y + 0.34, 5.28, 0.46, b, 12, HAIR, False)
+    footer(s, 12, "Di động & giọng người")
+    fade(s)
 
 
-def slide_library(prs, paths, total):
+def slide_library(prs, a):
     s = blank(prs)
-    bg(s, "bg_paper", paths)
-    kicker(s, 0.70, 0.40, "Thư viện tư liệu")
-    add_text(s, 0.70, 0.74, 12.0, 0.58, "Kho tư liệu riêng nằm trên máy bạn.", 28, INK_TEXT, True)
-    add_text(
-        s,
-        0.70,
-        1.40,
-        11.8,
-        0.45,
-        "AIWriteX không chỉ viết. Nó quản lý tài sản chữ và ảnh — lưu local, tìm theo nghĩa, trộn thành bản gốc.",
-        15,
-        WARM,
-    )
+    canvas(s)
+    kicker(s, "Thư viện tư liệu")
+    title(s, "Kho tư liệu riêng nằm trên máy bạn.", size=24)
+    pic(s, a["archive"], MX, 1.28, 12.09, 1.55)
     blocks = [
         ("icon_library", "Kho WeChat riêng", "Một chạm lấy toàn bộ bài một kênh. Ảnh và chữ lưu local, xuất Markdown hoặc HTML."),
         ("icon_radar", "Đào đề tài biển xanh", "Thuật toán nhiều chiều đọc kho local, gợi ý đề tài còn khoảng trống."),
@@ -859,103 +878,103 @@ def slide_library(prs, paths, total):
         ("icon_pen", "Hòa trộn nhiều bài", "Chọn vài bài nóng. Hệ thống loại trùng, chắt ý, dựng lại thành bản gốc sắc."),
     ]
     for i, (ic, t, b) in enumerate(blocks):
-        x = 0.70 + (i % 2) * 6.20
-        y = 2.10 + (i // 2) * 2.20
-        rrect(s, x, y, 5.95, 2.00, IVORY, 0.08)
-        picture(s, ic, x + 0.28, y + 0.32, 0.70, 0.70, paths)
-        add_text(s, x + 1.15, y + 0.32, 4.50, 0.42, t, 18, INK_TEXT, True)
-        add_text(s, x + 1.15, y + 0.82, 4.50, 0.95, b, 14, WARM, False)
-    footer(s, 13, total, "Tư liệu")
+        x = MX + (i % 2) * 6.20
+        y = 3.05 + (i // 2) * 1.85
+        rrect(s, x, y, 5.98, 1.72, WHITE, 0.07)
+        pic(s, a[ic], x + 0.22, y + 0.28, 0.50, 0.50)
+        add_text(s, x + 0.88, y + 0.28, 4.85, 0.40, t, 16, NAVY, True)
+        add_text(s, x + 0.88, y + 0.74, 4.85, 0.80, b, 13, BODY, False)
+    footer(s, 13, "Tư liệu")
+    fade(s)
 
 
-def slide_tech(prs, paths, total):
+def slide_tech(prs, a):
     s = blank(prs)
-    bg(s, "bg_ink", paths)
-    kicker(s, 0.70, 0.42, "Công nghệ", BRASS)
-    add_text(s, 0.70, 0.78, 12.0, 0.62, "Bốn lớp đứng sau một nút bấm.", 30, IVORY, True)
+    canvas(s)
+    kicker(s, "Công nghệ")
+    title(s, "Bốn lớp đứng sau một nút bấm.", size=26)
     layers = [
-        ("CrewAI", "Nhà nghiên cứu → nhà văn → biên tập → nhà thiết kế. Vai rõ, bàn giao rõ."),
-        ("AIForge", "Tìm kiếm đa chiến lược, lấy tin mới, tham chiếu bài đang chạy."),
-        ("Máy biến đổi", "Đổi thể loại, xuyên không, nhập vai. Một tư liệu, nhiều bản."),
-        ("Hai cửa vào", "Phần mềm một chạm cho đội vận hành. Mã nguồn cho đội kỹ thuật."),
+        ("01", "icon_nodes", "CrewAI", "Nhà nghiên cứu → nhà văn → biên tập → nhà thiết kế. Vai rõ, bàn giao rõ."),
+        ("02", "icon_search", "AIForge", "Tìm kiếm đa chiến lược, lấy tin mới, tham chiếu bài đang chạy."),
+        ("03", "icon_layers", "Máy biến đổi", "Đổi thể loại, xuyên không, nhập vai. Một tư liệu, nhiều bản."),
+        ("04", "icon_pen", "Hai cửa vào", "Phần mềm một chạm cho đội vận hành. Mã nguồn cho đội kỹ thuật."),
     ]
-    for i, (t, b) in enumerate(layers):
-        x = 0.70 + i * 3.10
-        rrect(s, x, 1.70, 2.95, 3.15, INK_2, 0.08)
-        add_text(s, x + 0.22, 1.92, 2.50, 0.40, f"0{i + 1}", 14, BRASS, True)
-        add_text(s, x + 0.22, 2.40, 2.50, 0.85, t, 18, IVORY, True)
-        add_text(s, x + 0.22, 3.35, 2.50, 1.25, b, 13, MUTED, False)
+    for i, (n, ic, t, b) in enumerate(layers):
+        x = MX + i * 3.10
+        rrect(s, x, 1.45, 2.95, 3.85, WHITE, 0.06)
+        add_text(s, x + 0.20, 1.62, 2.55, 0.32, n, 13, BLUE, True)
+        pic(s, a[ic], x + 0.20, 2.08, 0.56, 0.56)
+        add_text(s, x + 0.20, 2.82, 2.55, 0.70, t, 16, NAVY, True)
+        add_text(s, x + 0.20, 3.55, 2.55, 1.50, b, 13, BODY, False)
     add_text(
         s,
-        0.70,
-        5.15,
-        11.9,
-        1.35,
+        MX,
+        5.50,
+        12.09,
+        1.20,
         "Mô hình linh hoạt: OpenRouter và nhiều nhà cung cấp. Ảnh bìa qua Ali hoặc nguồn ngẫu nhiên khi cần tiết kiệm. Cấu hình nằm ở config.yaml và aiforge.toml — hoặc chỉnh trực tiếp trên giao diện.",
         14,
-        RGBColor(0xC9, 0xC2, 0xB6),
+        BODY,
     )
-    footer(s, 14, total, "Công nghệ", dark=True)
+    footer(s, 14, "Công nghệ")
+    fade(s)
 
 
-def slide_cta(prs, paths, total):
+def slide_cta(prs, a):
     s = blank(prs)
-    bg(s, "bg_ink_cover", paths)
-    kicker(s, 0.85, 0.85, "Bắt đầu", BRASS)
-    add_text(s, 0.85, 1.22, 11.4, 0.85, "Ba bước. Bài đầu tiên trong ngày.", 32, IVORY, True)
+    canvas(s)
+    kicker(s, "Bắt đầu")
+    title(s, "Ba bước. Bài đầu tiên trong ngày.", size=26)
+    pic(s, a["office"], MX, 1.28, 12.09, 1.48)
     steps = [
         ("01", "Mở cửa", "Tải bản chính thức tại aiwritex.voidai.cc — hoặc clone mã nguồn trên GitHub."),
         ("02", "Chìa khóa", "Điền WeChat AppID / AppSecret và API key mô hình. Phần còn lại giữ mặc định cũng chạy."),
         ("03", "Chạy", "Bấm bắt đầu. Chọn đề tài, chờ dây chuyền: viết, dàn trang, minh họa, đưa vào nháp hoặc đăng."),
     ]
     for i, (n, t, b) in enumerate(steps):
-        x = 0.85 + i * 4.05
-        rrect(s, x, 2.30, 3.88, 2.55, INK_2, 0.08)
-        add_text(s, x + 0.28, 2.48, 3.32, 0.36, n, 14, BRASS, True)
-        add_text(s, x + 0.28, 2.90, 3.32, 0.42, t, 18, IVORY, True)
-        add_text(s, x + 0.28, 3.42, 3.32, 1.20, b, 13, MUTED, False)
-    rrect(s, 0.85, 5.15, 5.55, 1.15, EMBER, 0.10)
-    add_text(s, 1.05, 5.28, 5.15, 0.40, "Bản thương mại ổn định", 16, WHITE, True)
-    add_text(s, 1.05, 5.70, 5.15, 0.40, "aiwritex.voidai.cc", 15, RGBColor(0xFF, 0xE8, 0xE4), False)
-    rrect(s, 6.65, 5.15, 5.80, 1.15, INK_2, 0.10)
-    add_text(s, 6.85, 5.28, 5.40, 0.40, "Mã nguồn mở", 16, IVORY, True)
-    add_text(s, 6.85, 5.70, 5.40, 0.40, "github.com/iniwap/AIWriteX", 15, BRASS, False)
-    add_text(s, 0.85, 6.55, 11.6, 0.35, "AIWriteX  ·  Nền tảng sáng tạo nội dung thông minh  ·  V2.4.8", 12, MUTED, False)
-    footer(s, 15, total, "Bắt đầu", dark=True)
-
-
-def disable_placeholders(prs: Presentation) -> None:
-    # Widescreen 16:9
-    prs.slide_width = SLIDE_W
-    prs.slide_height = SLIDE_H
+        x = MX + i * 4.10
+        rrect(s, x, 2.96, 3.92, 2.15, WHITE, 0.07)
+        add_text(s, x + 0.24, 3.12, 3.44, 0.30, n, 13, BLUE, True)
+        add_text(s, x + 0.24, 3.46, 3.44, 0.38, t, 16, NAVY, True)
+        add_text(s, x + 0.24, 3.92, 3.44, 1.00, b, 13, BODY, False)
+    rrect(s, MX, 5.32, 5.85, 1.38, NAVY, 0.08)
+    add_text(s, 0.86, 5.50, 5.35, 0.38, "Bản thương mại ổn định", 15, WHITE, True)
+    add_text(s, 0.86, 5.96, 5.35, 0.38, "aiwritex.voidai.cc", 14, HAIR, False)
+    rrect(s, 6.85, 5.32, 5.86, 1.38, WHITE, 0.08)
+    rect(s, 6.85, 5.32, 5.86, 0.07, NAVY)
+    add_text(s, 7.10, 5.50, 5.40, 0.38, "Mã nguồn mở", 15, NAVY, True)
+    add_text(s, 7.10, 5.96, 5.40, 0.38, "github.com/iniwap/AIWriteX", 14, BLUE, False)
+    footer(s, 15, "Bắt đầu")
+    fade(s)
 
 
 def build() -> Path:
-    ASSETS.mkdir(parents=True, exist_ok=True)
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    paths = build_assets()
+    PREP.mkdir(parents=True, exist_ok=True)
+    assets = prepare()
     prs = Presentation()
-    disable_placeholders(prs)
-    total = 15
-    slide_cover(prs, paths, total)
-    slide_agenda(prs, paths, total)
-    slide_problem(prs, paths, total)
-    slide_solution(prs, paths, total)
-    slide_section(prs, paths, total)
-    slide_workflow(prs, paths, total)
-    slide_radar(prs, paths, total)
-    slide_platforms(prs, paths, total)
-    slide_tracks(prs, paths, total)
-    slide_visual(prs, paths, total)
-    slide_novel(prs, paths, total)
-    slide_mobile_deai(prs, paths, total)
-    slide_library(prs, paths, total)
-    slide_tech(prs, paths, total)
-    slide_cta(prs, paths, total)
+    prs.slide_width = SLIDE_W
+    prs.slide_height = SLIDE_H
+    slide_cover(prs, assets)
+    slide_agenda(prs, assets)
+    slide_problem(prs, assets)
+    slide_solution(prs, assets)
+    slide_section(prs, assets)
+    slide_workflow(prs, assets)
+    slide_radar(prs, assets)
+    slide_platforms(prs, assets)
+    slide_tracks(prs, assets)
+    slide_visual(prs, assets)
+    slide_novel(prs, assets)
+    slide_mobile(prs, assets)
+    slide_library(prs, assets)
+    slide_tech(prs, assets)
+    slide_cta(prs, assets)
     prs.save(str(PPTX_PATH))
+    ROOT_COPY.write_bytes(PPTX_PATH.read_bytes())
     return PPTX_PATH
 
 
 if __name__ == "__main__":
     path = build()
     print(f"Wrote {path}")
+    print(f"Copy {ROOT_COPY}")

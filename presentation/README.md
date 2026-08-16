@@ -1,17 +1,19 @@
 # AIWriteX — bài thuyết trình giới thiệu sản phẩm
 
-Deck 16:9 được thiết kế riêng (không dùng layout mặc định của PowerPoint).
+Deck 16:9, 15 slide. Hệ thống visual thống nhất: **trắng + navy + hình học + học thuật**.
 
 ## File cuối cùng
 
-`presentation/AIWriteX-Nen-Tang-Sang-Tao.pptx`
+- `/workspace/AIWriteX-Nen-Tang-Sang-Tao.pptx`
+- `/workspace/presentation/AIWriteX-Nen-Tang-Sang-Tao.pptx`
 
-## Tạo lại
+Hai file giống nhau. Mở bằng PowerPoint, Keynote hoặc Google Slides.
+
+## Tạo lại (tùy chọn)
 
 ```bash
 pip install -r presentation/requirements.txt
-python presentation/generate_deck.py
-python presentation/qa_deck.py
+python3 presentation/generate_deck.py
 ```
 
-Font khuyến nghị khi trình chiếu: **Inter** (đã gắn typeface trong file). Nếu máy chưa có Inter, cài Inter hoặc để PowerPoint thay thế sans-serif.
+Font: **Montserrat** (trong `presentation/fonts/`). Ảnh thật từ Unsplash, đã crop và chỉnh tông cho khớp palette navy.
